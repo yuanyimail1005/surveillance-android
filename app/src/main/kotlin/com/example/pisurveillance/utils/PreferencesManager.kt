@@ -45,7 +45,7 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun getStreamMode(): String {
         return context.dataStore.data.map { prefs ->
-            prefs[STREAM_MODE] ?: "WEBSOCKET"
+            prefs[STREAM_MODE] ?: "WEBRTC"
         }.first()
     }
 

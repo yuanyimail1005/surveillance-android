@@ -75,9 +75,6 @@ dependencies {
     implementation(libs.okhttp.logging)
     implementation(libs.okio)
 
-    // WebSocket
-    implementation(libs.nv.websocket.client)
-
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.core)

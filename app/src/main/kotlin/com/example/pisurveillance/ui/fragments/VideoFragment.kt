@@ -23,7 +23,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.pisurveillance.MainActivity
 import com.example.pisurveillance.R
 import com.example.pisurveillance.databinding.FragmentVideoBinding
-import com.example.pisurveillance.viewmodel.StreamMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -31,7 +30,7 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /**
- * Fragment for displaying live video feed and audio controls
+ * Fragment for displaying live video feed and audio controls via WebRTC
  */
 class VideoFragment : Fragment() {
 
@@ -74,40 +73,17 @@ class VideoFragment : Fragment() {
     }
 
     /**
-     * Setup video display to show incoming frames
+     * Setup video display to show incoming WebRTC tracks
      */
     private fun setupVideoDisplay() {
+        binding.videoDisplay.visibility = View.GONE
+        binding.webrtcVideoDisplay.visibility = View.VISIBLE
+
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel?.streamMode?.collect { mode ->
-                        if (mode == StreamMode.WEBRTC) {
-                            binding.videoDisplay.visibility = View.GONE
-                            binding.webrtcVideoDisplay.visibility = View.VISIBLE
-                        } else {
-                            binding.videoDisplay.visibility = View.VISIBLE
-                            binding.webrtcVideoDisplay.visibility = View.GONE
-                        }
-                    }
-                }
-
-                launch {
-                    viewModel?.videoFrames?.collectLatest { frame ->
-                        if (viewModel?.streamMode?.value == StreamMode.WEBSOCKET) {
-                            if (frame != null) {
-                                binding.videoDisplay.setImageBitmap(frame.bitmap)
-                                binding.faceOverlay.notifyVideoFrameReceived(frame.sequence)
-                                binding.loadingSpinner.visibility = View.GONE
-                            } else {
-                                binding.loadingSpinner.visibility = View.VISIBLE
-                            }
-                        }
-                    }
-                }
-
-                launch {
                     viewModel?.videoFrameSeq?.collect { seq ->
-                        if (viewModel?.streamMode?.value == StreamMode.WEBRTC && seq > 0) {
+                        if (seq > 0) {
                             binding.faceOverlay.notifyVideoFrameReceived(seq)
                         }
                     }
@@ -115,13 +91,11 @@ class VideoFragment : Fragment() {
 
                 launch {
                     viewModel?.getWebRtcManager()?.remoteVideoTrack?.collect { track ->
-                        if (viewModel?.streamMode?.value == StreamMode.WEBRTC) {
-                            if (track != null) {
-                                track.addSink(binding.webrtcVideoDisplay)
-                                binding.loadingSpinner.visibility = View.GONE
-                            } else {
-                                binding.loadingSpinner.visibility = View.VISIBLE
-                            }
+                        if (track != null) {
+                            track.addSink(binding.webrtcVideoDisplay)
+                            binding.loadingSpinner.visibility = View.GONE
+                        } else {
+                            binding.loadingSpinner.visibility = View.VISIBLE
                         }
                     }
                 }
@@ -226,37 +200,8 @@ class VideoFragment : Fragment() {
     }
 
     private fun takeSnapshot() {
-        val frame = viewModel?.videoFrames?.value ?: return
-        val faceResult = binding.faceOverlay.getCurrentFaceResult()
-        
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                // Create a copy of the bitmap to draw on
-                val snapshot = frame.bitmap.copy(Bitmap.Config.ARGB_8888, true)
-                
-                // If there's an active face detection, draw it onto the bitmap copy
-                if (faceResult != null) {
-                    val canvas = android.graphics.Canvas(snapshot)
-                    // We call the shared drawing logic from our overlay view
-                    withContext(Dispatchers.Main) {
-                        binding.faceOverlay.drawDetections(
-                            canvas, 
-                            snapshot.width, 
-                            snapshot.height, 
-                            faceResult
-                        )
-                    }
-                }
-
-                val name = "snapshot_${System.currentTimeMillis()}.jpg"
-                saveBitmapToDisk(snapshot, name)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Snapshot saved with AI overlay", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                Timber.e(e, "Failed to save snapshot")
-            }
-        }
+        // Snapshot logic needs update for WebRTC
+        Toast.makeText(context, "Snapshot not supported in WebRTC mode", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveBitmapToDisk(bitmap: Bitmap, filename: String) {

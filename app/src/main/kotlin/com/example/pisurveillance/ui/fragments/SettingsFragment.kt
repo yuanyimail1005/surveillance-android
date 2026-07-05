@@ -38,7 +38,6 @@ class SettingsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        setupStreamModeSettings()
         setupServerConnection()
         setupCameraSettings()
         setupFaceAiSettings()
@@ -46,22 +45,7 @@ class SettingsFragment : Fragment() {
     }
 
     private fun setupStreamModeSettings() {
-        val modes = StreamMode.values().map { it.name }
-        val adapter = ArrayAdapter(requireContext(), R.layout.list_item_dropdown, modes)
-        binding.streamModeSpinner.setAdapter(adapter)
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel?.streamMode?.collect { mode ->
-                if (binding.streamModeSpinner.text.toString() != mode.name) {
-                    binding.streamModeSpinner.setText(mode.name, false)
-                }
-            }
-        }
-
-        binding.streamModeSpinner.setOnItemClickListener { _, _, position, _ ->
-            val selectedMode = StreamMode.valueOf(modes[position])
-            viewModel?.setStreamMode(selectedMode)
-        }
+        // WebSocket support removed, WebRTC is the only mode.
     }
 
     /**

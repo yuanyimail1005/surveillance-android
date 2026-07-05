@@ -8,7 +8,7 @@ This guide covers the setup and development of the Pi Surveillance Android clien
 - **Android SDK** API level 28 or higher
 - **Java Development Kit** (JDK 11+)
 - **Gradle** (8.0+)
-- **Kotlin** (1.8+)
+- **Kotlin** (2.0+)
 
 ## Project Setup
 
@@ -35,9 +35,9 @@ android_app/
 │   │   │   ├── MainActivity.kt                 # Main activity entry point
 │   │   │   ├── api/                           # Retrofit service interfaces
 │   │   │   ├── models/                        # Data classes for API responses
-│   │   │   ├── websocket/                     # WebSocket managers
+│   │   │   ├── webrtc/                        # WebRTC manager
 │   │   │   ├── ui/fragments/                  # UI fragments (Video, Settings, Status)
-│   │   │   ├── utils/                         # Utility classes (SSL, Preferences)
+│   │   │   ├── utils/                         # Utility classes (Preferences)
 │   │   │   └── viewmodel/                     # MVVM ViewModels
 │   │   ├── res/
 │   │   │   ├── layout/                        # XML layout files
@@ -152,57 +152,33 @@ cp cert.der custom_ca.der
 - **Solution**: Check logcat for stack traces
 - Verify all required permissions are granted (check runtime permissions for Android 6.0+)
 
-### WebSocket Connection Issues
+### WebRTC Connection Issues
 - Verify server address and port are correct
 - Check that server certificates are valid/trusted
 - Verify device can reach the server (check network connectivity)
+- WebRTC requires UDP connectivity for STUN/ICE (if applicable)
 
 ### Camera Streaming Not Working
 - Ensure `INTERNET` permission is granted
-- Check that video frames are being received from server
-- Verify MJPEG stream is working on server side
+- Verify WebRTC signaling is successful (check logs)
+- Verify WebRTC stream is working on server side
 
 ## Performance Optimization
 
 ### Memory Management
-- Images are loaded as bitmaps - consider implementing recycling for old frames
+- WebRTC manages its own memory for video frames
 - Use `lifecycleScope.launch` to manage coroutines properly
 - Avoid leaking listeners/callbacks
 
 ### Network Optimization
-- WebSocket connections are persistent - reuse connections
-- Audio streaming uses PCM 16-bit - adjust buffer sizes for latency trade-offs
-- Video frames may lag on slow networks - consider frame skipping
+- WebRTC uses H.264/VP8/VP9 which is more bandwidth-efficient than MJPEG
+- Audio streaming uses Opus or similar via WebRTC
+- Video quality automatically adapts to network conditions
 
 ### Battery Usage
 - Audio recording continuously uses battery - only enable when needed
-- Consider reducing video resolution on slow networks
+- WebRTC hardware acceleration is used when available
 - Implement adaptive bitrate if network conditions change
-
-## Continuous Integration (Optional)
-
-### GitHub Actions Setup
-Create `.github/workflows/android-build.yml`:
-
-```yaml
-name: Android Build
-
-on: [push, pull_request]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - name: Set up JDK
-        uses: actions/setup-java@v2
-        with:
-          java-version: '11'
-      - name: Build APK
-        run: |
-          cd android_app
-          ./gradlew assembleDebug
-```
 
 ## Distribution
 
@@ -222,7 +198,7 @@ jobs:
 - **Kotlin**: https://kotlinlang.org/docs
 - **Jetpack**: https://developer.android.com/jetpack
 - **Retrofit**: https://square.github.io/retrofit/
-- **OkHttp**: https://square.github.io/okhttp/
+- **WebRTC Android**: https://webrtc.github.io/webrtc-org/native-code/android/
 
 ## Support & Contributing
 
@@ -231,4 +207,3 @@ For issues or feature requests related to the Android client:
 2. Create a new issue with detailed description
 3. Include device info, Android version, and error logs
 4. Submit pull requests for bug fixes/features
-

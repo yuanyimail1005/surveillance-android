@@ -17,7 +17,6 @@ coroutines = "1.7.1"
 gson = "2.10.1"
 datastore = "1.0.0"
 timber = "5.0.1"
-websocket = "2.14"
 navigation = "2.6.0"
 okio = "3.4.0"
 
@@ -43,7 +42,6 @@ kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
-nv-websocket-client = { group = "com.neovisionaries", name = "nv-websocket-client", version.ref = "websocket" }
 androidx-navigation-fragment-ktx = { group = "androidx.navigation", name = "navigation-fragment-ktx", version.ref = "navigation" }
 androidx-navigation-ui-ktx = { group = "androidx.navigation", name = "navigation-ui-ktx", version.ref = "navigation" }
 okio = { group = "com.squareup.okio", name = "okio", version.ref = "okio" }

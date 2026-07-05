@@ -11,27 +11,21 @@ import com.example.pisurveillance.api.SurveillanceService
 import com.example.pisurveillance.models.*
 import com.example.pisurveillance.utils.PreferencesManager
 import com.example.pisurveillance.webrtc.WebRtcManager
-import com.example.pisurveillance.websocket.AudioStreamManager
-import com.example.pisurveillance.websocket.TalkbackManager
-import com.example.pisurveillance.websocket.VideoFrame
-import com.example.pisurveillance.websocket.VideoStreamManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import org.webrtc.VideoTrack
 import timber.log.Timber
 import java.io.FileOutputStream
 
 enum class StreamMode {
-    WEBSOCKET, WEBRTC
+    WEBRTC
 }
 
 /**
  * Main ViewModel for surveillance system
- * Manages API calls, WebSocket connections, and shared state
+ * Manages API calls and WebRTC connections
  */
 class SurveillanceViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -82,19 +76,13 @@ class SurveillanceViewModel(application: Application) : AndroidViewModel(applica
     private val _speakerVolume = MutableLiveData(50)
     val speakerVolume: LiveData<Int> = _speakerVolume
 
-    // Stream managers
-    private var videoStreamManager: VideoStreamManager? = null
-    private var audioStreamManager: AudioStreamManager? = null
-    private var talkbackManager: TalkbackManager? = null
+    // Stream manager
     private var webRtcManager: WebRtcManager? = null
 
-    private val _streamMode = MutableStateFlow(StreamMode.WEBSOCKET)
+    private val _streamMode = MutableStateFlow(StreamMode.WEBRTC)
     val streamMode: StateFlow<StreamMode> = _streamMode.asStateFlow()
 
     // Shared State for UI
-    private val _videoFrames = MutableStateFlow<VideoFrame?>(null)
-    val videoFrames: StateFlow<VideoFrame?> = _videoFrames.asStateFlow()
-
     private val _videoFrameSeq = MutableStateFlow<Long>(0)
     val videoFrameSeq: StateFlow<Long> = _videoFrameSeq.asStateFlow()
 
@@ -126,17 +114,15 @@ class SurveillanceViewModel(application: Application) : AndroidViewModel(applica
             try {
                 val savedAddress = preferencesManager.getServerAddress()
                 val savedPort = preferencesManager.getServerPort()
-                val savedMode = preferencesManager.getStreamMode()
                 
                 _serverAddress.value = savedAddress
                 _serverPort.value = savedPort
                 _recentServers.value = preferencesManager.getRecentServers()
-                _streamMode.value = StreamMode.valueOf(savedMode)
+                _streamMode.value = StreamMode.WEBRTC
 
                 val url = cleanUrl(savedAddress, savedPort)
                 _serverUrl.value = url
 
-                initializeStreamManagers(url)
                 initializeApiService(url)
                 
                 observeManagers()
@@ -155,51 +141,21 @@ class SurveillanceViewModel(application: Application) : AndroidViewModel(applica
     private fun observeManagers() {
         observationJob?.cancel()
         observationJob = viewModelScope.launch {
-            // WebSocket Streams
-            launch {
-                videoStreamManager?.frames?.collect { frame ->
-                    if (_streamMode.value == StreamMode.WEBSOCKET) {
-                        _videoFrames.value = frame
-                        if (frame != null && _isRecordingVideo.value == true) {
-                            saveFrameToRecording(frame.rawData)
-                        }
-                    }
-                }
-            }
-            launch {
-                videoStreamManager?.isConnected?.collect { 
-                    if (_streamMode.value == StreamMode.WEBSOCKET) _videoConnected.postValue(it) 
-                }
-            }
-            launch {
-                videoStreamManager?.faceData?.collect { data ->
-                    if (_streamMode.value == StreamMode.WEBSOCKET) {
-                        handleFaceData(data)
-                    }
-                }
-            }
-            
             // WebRTC Streams
             launch {
                 webRtcManager?.isConnected?.collect { 
-                    if (_streamMode.value == StreamMode.WEBRTC) {
-                        _videoConnected.postValue(it)
-                        _audioConnected.postValue(it)
-                    }
+                    _videoConnected.postValue(it)
+                    _audioConnected.postValue(it)
                 }
             }
             launch {
                 webRtcManager?.faceData?.collect { data ->
-                    if (_streamMode.value == StreamMode.WEBRTC) {
-                        handleFaceData(data)
-                    }
+                    handleFaceData(data)
                 }
             }
             launch {
                 webRtcManager?.currentFrameSeq?.collect { seq ->
-                    if (_streamMode.value == StreamMode.WEBRTC && seq > 0) {
-                        // In WebRTC mode, we notify the overlay directly from the metadata stream
-                        // since there isn't a discrete 'VideoFrame' object passing through the VM
+                    if (seq > 0) {
                         _videoFrameSeq.value = seq
                     }
                 }
@@ -207,21 +163,14 @@ class SurveillanceViewModel(application: Application) : AndroidViewModel(applica
 
             launch {
                 webRtcManager?.isTalkbackActive?.collect { 
-                    if (_streamMode.value == StreamMode.WEBRTC) _talkbackConnected.postValue(it)
+                    _talkbackConnected.postValue(it)
                 }
-            }
-
-            launch {
-                audioStreamManager?.isConnected?.collect { _audioConnected.postValue(it) }
-            }
-            launch {
-                talkbackManager?.isConnected?.collect { _talkbackConnected.postValue(it) }
             }
         }
     }
 
     private fun handleFaceData(data: FaceAiData?) {
-        // Guard against stale "enabled" signals from WebSocket during manual override
+        // Guard against stale "enabled" signals during manual override
         val now = System.currentTimeMillis()
         val isLocked = now - lastManualFaceUpdateAt < 5000
         
@@ -258,19 +207,6 @@ class SurveillanceViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    private fun initializeStreamManagers(url: String) {
-        val context = getApplication<Application>()
-        val client = ApiClient.getOkHttpClient(context, certificatePinning = false)
-        
-        videoStreamManager = VideoStreamManager(url, client)
-        audioStreamManager = AudioStreamManager(url, client)
-        talkbackManager = TalkbackManager(url, client)
-        
-        apiService?.let {
-            webRtcManager = WebRtcManager(context, it)
-        }
-    }
-
     private fun initializeApiService(url: String) {
         apiService = ApiClient.createService(
             SurveillanceService::class.java,
@@ -285,7 +221,7 @@ class SurveillanceViewModel(application: Application) : AndroidViewModel(applica
     }
 
     /**
-     * Connect to server and start all streams
+     * Connect to server and start WebRTC stream
      */
     fun connect() {
         viewModelScope.launch {
@@ -301,12 +237,7 @@ class SurveillanceViewModel(application: Application) : AndroidViewModel(applica
                 fetchSpeakerVolume()
                 fetchFaceStatus()
 
-                if (_streamMode.value == StreamMode.WEBRTC) {
-                    webRtcManager?.connect()
-                } else {
-                    videoStreamManager?.connect()
-                    audioStreamManager?.connect()
-                }
+                webRtcManager?.connect()
             } catch (e: Exception) {
                 Timber.e(e, "Connection failed")
                 _connectionError.postValue(e.message ?: "Connection failed")
@@ -316,28 +247,11 @@ class SurveillanceViewModel(application: Application) : AndroidViewModel(applica
     }
 
     /**
-     * Disconnect from server and stop all streams
+     * Disconnect from server and stop WebRTC stream
      */
     fun disconnect() {
-        videoStreamManager?.disconnect()
-        audioStreamManager?.disconnect()
-        talkbackManager?.disconnect()
         webRtcManager?.disconnect()
         _isConnected.value = false
-    }
-
-    fun setStreamMode(mode: StreamMode) {
-        if (_streamMode.value != mode) {
-            _streamMode.value = mode
-            viewModelScope.launch {
-                preferencesManager.setStreamMode(mode.name)
-            }
-            if (_isConnected.value == true) {
-                // Reconnect with new mode
-                disconnect()
-                connect()
-            }
-        }
     }
 
     fun getWebRtcManager() = webRtcManager
@@ -492,67 +406,28 @@ class SurveillanceViewModel(application: Application) : AndroidViewModel(applica
      * Start talkback
      */
     fun startTalkback() {
-        if (_streamMode.value == StreamMode.WEBRTC) {
-            webRtcManager?.startTalkback()
-        } else {
-            talkbackManager?.connect()
-        }
+        webRtcManager?.startTalkback()
     }
 
     /**
      * Stop talkback
      */
     fun stopTalkback() {
-        if (_streamMode.value == StreamMode.WEBRTC) {
-            webRtcManager?.stopTalkback()
-        } else {
-            talkbackManager?.disconnect()
-        }
+        webRtcManager?.stopTalkback()
     }
 
     /**
-     * Start video recording
+     * Start video recording (Placeholder for WebRTC recording)
      */
     fun startVideoRecording() {
-        if (_isRecordingVideo.value == true) return
-        
-        try {
-            val name = "recording_${System.currentTimeMillis()}.mjpeg"
-            val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-            val file = java.io.File(downloadsDir, name)
-            videoFileStream = FileOutputStream(file)
-            currentVideoFileName = name
-            _isRecordingVideo.postValue(true)
-            Timber.d("Recording started: $name")
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to start recording")
-        }
+        Timber.w("Video recording not supported in WebRTC mode yet")
     }
 
     /**
      * Stop video recording
      */
     fun stopVideoRecording() {
-        if (_isRecordingVideo.value == false) return
-        
         _isRecordingVideo.postValue(false)
-        try {
-            videoFileStream?.flush()
-            videoFileStream?.close()
-            Timber.d("Recording stopped: $currentVideoFileName")
-        } catch (e: Exception) {
-            Timber.e(e, "Error closing video stream")
-        }
-        videoFileStream = null
-    }
-
-    private fun saveFrameToRecording(data: ByteArray) {
-        try {
-            videoFileStream?.write(data)
-        } catch (e: Exception) {
-            Timber.e(e, "Error writing frame to file")
-            stopVideoRecording()
-        }
     }
 
     /**
@@ -635,7 +510,6 @@ class SurveillanceViewModel(application: Application) : AndroidViewModel(applica
                 _serverUrl.postValue(url)
                 
                 ApiClient.clearCache()
-                initializeStreamManagers(url)
                 initializeApiService(url)
                 observeManagers()
                 disconnect()

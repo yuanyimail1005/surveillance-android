@@ -13,29 +13,24 @@
         android:layout_width="match_parent"
         android:layout_height="@dimen/video_player_height">
 
-        <!-- Video Display (WebSocket/MJPEG) -->
-        <ImageView
-            android:id="@+id/video_display"
+        <!-- Video Display (WebRTC) -->
+        <org.webrtc.SurfaceViewRenderer
+            android:id="@+id/webrtc_video_display"
             android:layout_width="0dp"
             android:layout_height="0dp"
-            android:contentDescription="@string/video_loading"
-            android:scaleType="fitCenter"
-            android:src="@android:drawable/ic_dialog_info"
+            android:visibility="visible"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintDimensionRatio="16:9"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- Video Display (WebRTC) -->
-        <org.webrtc.SurfaceViewRenderer
-            android:id="@+id/webrtc_video_display"
+        <!-- Placeholder for removed ImageView -->
+        <View
+            android:id="@+id/video_display"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintDimensionRatio="16:9"
-            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
